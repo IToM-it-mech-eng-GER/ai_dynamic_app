@@ -237,8 +237,44 @@ test("unterscheidet Schlüssel-, Tarif- und Limitfehler des Marktdatenanbieters"
   );
   assert.match(
     alphaProviderError({ Information: "Please contact premium@example.com if you are targeting a higher API call volume." }),
-    /Anfrage abgelehnt/,
+    /Hinweis zum Abrufvolumen/,
   );
+});
+
+test("meldet den tatsächlich empfangenen Volumenhinweis ohne ein Tageslimit zu behaupten", () => {
+  const message = alphaProviderError({ Information:
+    "Thank you for using Alpha Vantage! Please contact premium@alphavantage.co if you are targeting a higher API call volume."
+  });
+  assert.match(message, /keine Daten.*Hinweis zum Abrufvolumen/);
+  assert.doesNotMatch(message, /tägliche|kostenpflichtig|premium@|https:/);
+});
+
+test("verwechselt Limitmeldungen mit Premium-Werbung nicht mit einer Tarifpflicht", () => {
+  assert.match(alphaProviderError({ Information:
+    "Our standard API rate limit is 25 requests per day. Please subscribe to a premium API key."
+  }), /tägliche Abruflimit/);
+  assert.match(alphaProviderError({ Information:
+    "API call frequency exceeded. Please subscribe to a premium membership."
+  }), /Abrufhäufigkeit/);
+});
+
+test("protokolliert den Ablehnungsgrund ohne Schlüssel, URL oder E-Mail-Adresse", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const logs = [];
+  const apiKey = "vertraulicher-test-schluessel";
+  console.warn = (...entry) => logs.push(entry);
+  globalThis.fetch = async () => new Response(JSON.stringify({ Information:
+    `Request blocked for ${apiKey}. Contact person@example.com. https://example.com/query?apikey=${apiKey}`
+  }));
+  try {
+    await assert.rejects(alphaRequest("TIME_SERIES_WEEKLY_ADJUSTED", { symbol: "PLTR" }, apiKey, null));
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+  assert.match(logs[0][1].providerMessage, /Request blocked/);
+  assert.doesNotMatch(JSON.stringify(logs), /vertraulicher-test-schluessel|person@example\.com|https:\/\//);
 });
 
 test("der Abrufdienst akzeptiert nur eindeutige WKN", () => {
