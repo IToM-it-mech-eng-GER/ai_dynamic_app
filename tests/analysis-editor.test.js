@@ -151,3 +151,16 @@ test("lässt auch den letzten Kurs löschen und stellt ihn nach Abbrechen wieder
   ui.run("openEditDialog(state.securities[0])");
   assert.equal(ui.field("#analysis-edit-price-list").children.length, 1);
 });
+
+test("behält mehrere nacheinander hinzugefügte Punkte statt den vorherigen zu ersetzen", async () => {
+  const ui = await editor();
+  ui.field("#analysis-edit-price-new").emit("click");
+  for (const [date, close] of [['2025-03-17','80'],['2025-03-18','85'],['2025-03-19','90']]) {
+    ui.field("#analysis-edit-price-date").value = date;
+    ui.field("#analysis-edit-price-close").value = close;
+    ui.field("#analysis-edit-price-close").emit("input");
+    ui.field("#analysis-edit-price-upsert").emit("click");
+  }
+  ui.run("saveEditedSecurity({preventDefault(){}})");
+  assert.deepEqual(ui.saved().securities[0].prices.map(point=>point.date), ['2025-03-14','2025-03-17','2025-03-18','2025-03-19']);
+});
