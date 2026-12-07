@@ -15,7 +15,7 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070f20'/%3E%3Cpath d='M15 43 27 31l8 7 14-17' fill='none' stroke='%23ff6b16' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="./styles.css?v=fund-switch-graph1" />
-    <link rel="stylesheet" href="./analysis.css?v=sequential1" />
+    <link rel="stylesheet" href="./analysis.css?v=price-list1" />
   </head>
   <body class="analysis-body">
     <a class="skip-link" href="#analysis-main">Direkt zum Inhalt</a>
@@ -140,7 +140,7 @@
         <input id="analysis-purchase-date" name="purchaseDate" type="date" required />
         <label for="analysis-purchase-price">Kaufpreis je Anteil</label>
         <div class="analysis-price-input">
-          <input id="analysis-purchase-price" name="purchasePrice" type="number" min="0.01" step="0.01" inputmode="decimal" required />
+          <input id="analysis-purchase-price" name="purchasePrice" type="number" min="0" step="any" inputmode="decimal" required />
           <span>€</span>
         </div>
         <label for="analysis-quantity">Menge Anteile / Aktien</label>
@@ -216,7 +216,7 @@
             <label>Währung<input id="analysis-edit-currency" type="text" minlength="3" maxlength="3" placeholder="EUR" /></label>
             <label>Börse / Region<input id="analysis-edit-exchange" type="text" maxlength="64" /></label>
             <label>Kaufdatum<input id="analysis-edit-purchase-date" type="date" required /></label>
-            <label>Kaufpreis je Anteil<input id="analysis-edit-purchase-price" type="number" min="0.01" step="0.01" required inputmode="decimal" /></label>
+            <label>Kaufpreis je Anteil<input id="analysis-edit-purchase-price" type="number" min="0" step="any" required inputmode="decimal" /></label>
             <label>Stückzahl<input id="analysis-edit-quantity" type="number" min="0.000001" max="1000000000" step="0.000001" required inputmode="decimal" /></label>
           </div>
         </section>
@@ -226,11 +226,22 @@
             <h3 id="analysis-edit-prices-title">Kursdaten</h3>
             <span id="analysis-edit-price-count">0 Werte</span>
           </div>
+          <div class="analysis-inline-actions">
+            <button class="analysis-secondary-button" id="analysis-edit-price-new" type="button">+ Kursdatenpunkt hinzufügen</button>
+          </div>
+          <p class="dialog-help" id="analysis-edit-price-empty">Noch keine Kursdaten vorhanden. Füge einen Punkt mit Datum und Schlusskurs hinzu.</p>
+          <div class="analysis-price-list-wrap">
+            <table class="analysis-price-list" aria-label="Gespeicherte Kursdaten, neueste zuerst">
+              <thead><tr><th scope="col">Datum</th><th scope="col">Schlusskurs</th><th scope="col">Aktionen</th></tr></thead>
+              <tbody id="analysis-edit-price-list"></tbody>
+            </table>
+          </div>
+          <p class="dialog-help">Ein Kurswert pro Datum. Hinzufügen, Bearbeiten und Löschen werden erst mit „Änderungen speichern“ dauerhaft übernommen. „Abbrechen“ verwirft die Änderungen.</p>
           <label for="analysis-edit-price-select">Vorhandenen Kurs auswählen</label>
           <select id="analysis-edit-price-select"><option value="">Neuer Kurswert</option></select>
           <div class="analysis-form-grid analysis-form-grid-compact">
             <label>Datum<input id="analysis-edit-price-date" type="date" /></label>
-            <label>Schlusskurs<input id="analysis-edit-price-close" type="number" min="0.000001" step="0.000001" inputmode="decimal" /></label>
+            <label>Schlusskurs<input id="analysis-edit-price-close" type="number" min="0" step="any" inputmode="decimal" /></label>
           </div>
           <div class="analysis-inline-actions">
             <button class="analysis-secondary-button" id="analysis-edit-price-upsert" type="button">Kurswert übernehmen</button>
@@ -262,7 +273,7 @@
           </div>
         </section>
 
-        <p class="dialog-help">Alle Änderungen bleiben lokal in deinem Browser gespeichert. Leere Kennzahlen werden als nicht verfügbar angezeigt.</p>
+        <p class="dialog-help">Alle Zahlen lassen sich manuell ändern. Beträge in ganzen Währungseinheiten eintragen, nicht in Millionen oder Milliarden. „Änderungen speichern“ übernimmt auch die gerade bearbeiteten Werte. Leere Kennzahlen bleiben nicht verfügbar. Kein Online-Abruf.</p>
         <p class="dialog-error" id="analysis-edit-error" aria-live="polite"></p>
         <div class="dialog-actions edit-dialog-actions">
           <button class="analysis-secondary-button" id="analysis-edit-cancel" type="button">Abbrechen</button>
@@ -271,6 +282,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/analysis.js?v=sequential1"></script>
+    <script type="module" src="./js/analysis.js?v=price-list1"></script>
   </body>
 </html>

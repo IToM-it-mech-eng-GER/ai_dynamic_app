@@ -8,6 +8,20 @@ function safeText(value, maxLength = 160) {
   return String(value ?? "").trim().slice(0, maxLength);
 }
 
+function providerMessage(payload, apiKey = "") {
+  let message = [payload?.Note, payload?.Information, payload?.["Error Message"]]
+    .filter(value => typeof value === "string").join(" ");
+  if (apiKey) {
+    for (const secret of new Set([apiKey, encodeURIComponent(apiKey)])) {
+      message = message.split(secret).join("[entfernt]");
+    }
+  }
+  return message.replace(/https?:\/\/\S+/gi, "[Adresse entfernt]")
+    .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, "[E-Mail entfernt]")
+    .replace(/((?:api[ _-]?key|token|secret)\s*(?:is|as|=|:)\s*)["']?[^\s,"';]+/gi, "$1[entfernt]")
+    .replace(/[\r\n\t]/g, " ").trim().slice(0, 1000);
+}
+
 export function alphaProviderError(payload = {}) {
   const message = [payload.Note, payload.Information, payload["Error Message"]]
     .filter(Boolean).map(value => safeText(value, 1000)).join(" ");
@@ -16,7 +30,7 @@ export function alphaProviderError(payload = {}) {
   if (/(invalid|missing|not valid).*(api\s*key|apikey)|(api\s*key|apikey).*(invalid|missing|not valid)/.test(normalized)) {
     return "Der Alpha-Vantage-Schlüssel ist ungültig oder fehlt.";
   }
-  if (/premium endpoint|premium api|premium membership/.test(normalized)) {
+  if (/premium endpoint/.test(normalized)) {
     return "Diese Marktdaten benötigen einen kostenpflichtigen Zugang.";
   }
   if (/requests per day|calls per day|daily.*limit/.test(normalized)) {
@@ -24,6 +38,12 @@ export function alphaProviderError(payload = {}) {
   }
   if (/rate limit|call frequency|requests per minute|calls per minute/.test(normalized)) {
     return "Der Marktdatenanbieter begrenzt die Abrufhäufigkeit. Bitte später erneut versuchen.";
+  }
+  if (/higher api call volume/.test(normalized)) {
+    return "Alpha Vantage liefert keine Daten, sondern nur einen Hinweis zum Abrufvolumen. Die genaue Grenze und Dauer werden nicht genannt. Bitte den Zugang bei Alpha Vantage prüfen lassen.";
+  }
+  if (/premium api|premium membership/.test(normalized)) {
+    return "Diese Marktdaten benötigen einen kostenpflichtigen Zugang.";
   }
   if (payload["Error Message"]) return "Der Marktdatenanbieter kennt dieses Wertpapier oder diese Datenabfrage nicht.";
   return "Der Marktdatenanbieter hat die Anfrage abgelehnt.";
@@ -252,6 +272,7 @@ export async function alphaRequest(functionName, parameters, apiKey, cache) {
     console.warn("Alpha Vantage rejected request", {
       functionName,
       reason: providerError,
+      providerMessage: providerMessage(payload, apiKey),
     });
     throw new Error(providerError);
   }
