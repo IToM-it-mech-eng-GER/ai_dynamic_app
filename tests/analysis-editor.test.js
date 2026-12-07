@@ -6,14 +6,15 @@ import * as model from "../js/analysis-model.js";
 
 async function editor() {
   class Element {
-    constructor() { this.value = ""; this.dataset = {}; this.children = []; this.listeners = {}; }
+    constructor() { this.value = ""; this.dataset = {}; this.children = []; this.listeners = {}; this.classList = { add() {} }; }
     addEventListener(name, fn) { this.listeners[name] = fn; }
     emit(name) { this.listeners[name]?.({ target: this, preventDefault() {} }); }
     append(...children) { this.children.push(...children); }
     replaceChildren(...children) { this.children = children; }
     setAttribute() {}
     removeAttribute() {}
-    focus() {}
+    focus() { this.focused = true; }
+    querySelectorAll() { return this.children.flatMap(child => [child, ...child.querySelectorAll()]); }
     showModal() { this.open = true; }
     close() { this.open = false; }
   }
@@ -74,4 +75,45 @@ test("verliert Eingaben beim Wechsel zu einem anderen Geschäftsjahr nicht", asy
   ui.field("#analysis-edit-fundamental-select").emit("change");
   ui.run("saveEditedSecurity({preventDefault(){}})");
   assert.equal(ui.saved().securities[0].fundamentals[0].revenue, 999);
+});
+
+test("öffnet genau das ausgewählte Jahr und die gewünschte Kennzahl", async () => {
+  const ui = await editor();
+  ui.run("openEditDialog(state.securities[0], {metric:'debt', year:'2025'})");
+  assert.equal(ui.field("#analysis-edit-fundamental-select").value, "2025");
+  assert.equal(ui.metrics.at(-1).value, "20");
+  assert.ok(ui.metrics.at(-1).focused);
+});
+
+test("macht Kaufwerte, letzten Kurs und sämtliche Kennzahlen erreichbar", async () => {
+  const ui = await editor();
+  ui.run("renderProducts(); renderFundamentals()");
+  const targets = ui.field("#analysis-products").querySelectorAll().filter(element => element.dataset.field);
+  assert.deepEqual(targets.map(element => element.dataset.field), ["editPurchaseDate", "editPurchasePrice", "editQuantity", "editPriceClose"]);
+  const metricTargets = ui.field("#fundamentals-grid").querySelectorAll().filter(element => element.dataset.metric);
+  assert.equal(metricTargets.length, 8);
+  assert.deepEqual(metricTargets.map(element => element.dataset.metric), ui.metrics.map(input => input.dataset.fundamentalKey));
+});
+
+test("behält Kursänderungen beim Wechsel der Kursauswahl und verhindert ungültige Kurse", async () => {
+  const ui = await editor();
+  ui.field("#analysis-edit-price-close").value = "0";
+  ui.field("#analysis-edit-price-close").emit("input");
+  ui.run("saveEditedSecurity({preventDefault(){}})");
+  assert.equal(ui.saved(), undefined);
+  ui.field("#analysis-edit-price-close").value = "90";
+  ui.field("#analysis-edit-price-select").value = "";
+  ui.field("#analysis-edit-price-select").emit("change");
+  ui.run("saveEditedSecurity({preventDefault(){}})");
+  assert.equal(ui.saved().securities[0].prices[0].close, 90);
+});
+
+test("verwirft eine abgebrochene Bearbeitung ohne gespeicherte Werte zu verändern", async () => {
+  const ui = await editor();
+  ui.metrics[0].value = "12345";
+  ui.metrics[0].emit("input");
+  ui.field("#analysis-edit-cancel").emit("click");
+  assert.equal(ui.saved(), undefined);
+  ui.run("openEditDialog(state.securities[0])");
+  assert.equal(ui.metrics[0].value, "100");
 });

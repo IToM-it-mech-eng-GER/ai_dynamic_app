@@ -284,16 +284,21 @@ function renderProducts() {
 
     const meta = document.createElement("dl");
     [
-      ["Kaufdatum", formatDate(security.purchaseDate)],
-      ["Kaufpreis", formatMoney(security.purchasePrice)],
-      ["Anteile / Aktien", formatQuantity(security.quantity)],
-      ["Letzter Kurs", security.prices.length ? formatMoney(security.prices.at(-1).close, false, security.instrument.currency) : "–"],
-    ].forEach(([term, value]) => {
+      ["Kaufdatum", formatDate(security.purchaseDate), "editPurchaseDate"],
+      ["Kaufpreis", formatMoney(security.purchasePrice), "editPurchasePrice"],
+      ["Anteile / Aktien", formatQuantity(security.quantity), "editQuantity"],
+      ["Letzter Kurs", security.prices.length ? formatMoney(security.prices.at(-1).close, false, security.instrument.currency) : "–", "editPriceClose"],
+    ].forEach(([term, value, field]) => {
       const wrapper = document.createElement("div");
       const dt = document.createElement("dt");
       const dd = document.createElement("dd");
       dt.textContent = term;
-      dd.textContent = value;
+      const edit = createButton(value, "analysis-edit-value", "edit", security.id);
+      edit.dataset.field = field;
+      edit.setAttribute("aria-label", `${term} bearbeiten: ${value}`);
+      edit.title = `${term} bearbeiten`;
+      edit.disabled = downloading;
+      dd.append(edit);
       wrapper.append(dt, dd);
       meta.append(wrapper);
     });
@@ -329,7 +334,7 @@ function renderProducts() {
   });
 }
 
-function renderMetricChart(metric, reports, color, currency) {
+function renderMetricChart(metric, reports, security) {
   const panel = document.createElement("section");
   panel.className = "fundamental-metric";
   const heading = document.createElement("h4");
@@ -340,7 +345,11 @@ function renderMetricChart(metric, reports, color, currency) {
   if (!validValues.length) {
     const unavailable = document.createElement("p");
     unavailable.className = "fundamental-unavailable";
-    unavailable.textContent = "Nicht verfügbar";
+    const edit = createButton("Werte eintragen", "analysis-edit-value", "edit", security.id);
+    edit.dataset.metric = metric.key;
+    edit.setAttribute("aria-label", `${metric.label} manuell eintragen`);
+    edit.disabled = downloading;
+    unavailable.append(edit);
     panel.append(unavailable);
     return panel;
   }
@@ -352,15 +361,19 @@ function renderMetricChart(metric, reports, color, currency) {
     const column = document.createElement("div");
     column.className = "fundamental-column";
     const value = report[metric.key];
-    const label = document.createElement("span");
-    label.className = "fundamental-value";
-    label.textContent = formatMetric(value, metric.format, currency);
+    const label = createButton(formatMetric(value, metric.format, security.instrument.currency),
+      "fundamental-value analysis-edit-value", "edit", security.id);
+    label.dataset.metric = metric.key;
+    label.dataset.year = String(report.year);
+    label.setAttribute("aria-label", `${metric.label} ${report.year} bearbeiten`);
+    label.title = `${metric.label} ${report.year} bearbeiten`;
+    label.disabled = downloading;
     const track = document.createElement("div");
     track.className = "fundamental-track";
     const bar = document.createElement("i");
     const height = Number.isFinite(value) ? Math.max(5, Math.abs(value) / maxValue * 100) : 0;
     bar.classList.add(`analysis-bar-level-${Math.round(height / 5)}`);
-    bar.classList.add(`analysis-color-${getAnalysisColorIndex(color)}`);
+    bar.classList.add(`analysis-color-${getAnalysisColorIndex(security.color)}`);
     if (value < 0) bar.classList.add("negative");
     track.append(bar);
     const year = document.createElement("span");
@@ -392,7 +405,7 @@ function renderFundamentals() {
 
     const metrics = document.createElement("div");
     metrics.className = "fundamental-metrics";
-    METRICS.forEach((metric) => metrics.append(renderMetricChart(metric, reports, security.color, security.instrument.currency)));
+    METRICS.forEach((metric) => metrics.append(renderMetricChart(metric, reports, security)));
     product.append(metrics);
     elements.fundamentals.append(product);
   });
@@ -459,7 +472,7 @@ function refreshFundamentalEditor(selectedYear = "") {
   editingYearSelection = elements.editFundamentalSelect.value;
 }
 
-function openEditDialog(security) {
+function openEditDialog(security, target = {}) {
   editingSecurity = createAnalysisSecurity(security);
   showEditError();
   elements.editWkn.value = editingSecurity.wkn;
@@ -471,10 +484,16 @@ function openEditDialog(security) {
   elements.editPurchaseDate.value = editingSecurity.purchaseDate;
   elements.editPurchasePrice.value = String(editingSecurity.purchasePrice || "");
   elements.editQuantity.value = String(editingSecurity.quantity);
-  refreshPriceEditor();
-  refreshFundamentalEditor();
+  refreshPriceEditor(security.prices.at(-1)?.date);
+  refreshFundamentalEditor(target.year || security.fundamentals.at(-1)?.year);
+  if (target.metric && !elements.editFundamentalYear.value) {
+    elements.editFundamentalYear.value = String(new Date().getFullYear() - 1);
+  }
   openDialog(elements.editDialog);
-  elements.editName.focus();
+  const focus = target.metric
+    ? elements.editFundamentalInputs.find(input => input.dataset.fundamentalKey === target.metric)
+    : elements[target.field];
+  (focus || elements.editName).focus();
 }
 
 function readNewSecurityInput() {
@@ -852,7 +871,7 @@ elements.products.addEventListener("click", (event) => {
   if (!button) return;
   const security = state.securities.find((entry) => entry.id === button.dataset.id);
   if (!security) return;
-  if (button.dataset.action === "edit") openEditDialog(security);
+  if (button.dataset.action === "edit") openEditDialog(security, button.dataset);
   if (button.dataset.action === "refresh") openRefreshDialog(security);
   if (button.dataset.action === "remove" && window.confirm("Dieses Wertpapier und seine gespeicherten Daten entfernen?")) {
     state.securities = state.securities.filter((entry) => entry.id !== security.id);
@@ -860,6 +879,13 @@ elements.products.addEventListener("click", (event) => {
     render();
     setStatus("Das Wertpapier wurde entfernt.", "success");
   }
+});
+
+elements.fundamentals.addEventListener("click", (event) => {
+  const button = event.target.closest('button[data-action="edit"]');
+  if (!button || downloading) return;
+  const security = state.securities.find(entry => entry.id === button.dataset.id);
+  if (security) openEditDialog(security, button.dataset);
 });
 
 elements.password.value = "";
