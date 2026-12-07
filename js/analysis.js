@@ -110,6 +110,10 @@ const elements = {
 
 let state = readAnalysisState(localStorage.getItem(ANALYSIS_STORAGE_KEY));
 let editingSecurity = null;
+let priceDirty = false;
+let fundamentalDirty = false;
+let editingPriceSelection = "";
+let editingYearSelection = "";
 let refreshingSecurity = null;
 let downloading = false;
 
@@ -419,6 +423,7 @@ function showEditError(message = "") {
 }
 
 function refreshPriceEditor(selectedDate = "") {
+  priceDirty = false;
   elements.editPriceSelect.replaceChildren(option("", "Neuer Kurswert"));
   [...editingSecurity.prices].reverse().forEach((price) => {
     elements.editPriceSelect.append(option(price.date, `${formatDate(price.date)} · ${formatMoney(price.close, false, editingSecurity.instrument.currency)}`));
@@ -428,6 +433,7 @@ function refreshPriceEditor(selectedDate = "") {
   const selected = editingSecurity.prices.find((price) => price.date === elements.editPriceSelect.value);
   elements.editPriceDate.value = selected?.date || "";
   elements.editPriceClose.value = Number.isFinite(selected?.close) ? String(selected.close) : "";
+  editingPriceSelection = elements.editPriceSelect.value;
 }
 
 function fillFundamentalEditor(report) {
@@ -439,6 +445,7 @@ function fillFundamentalEditor(report) {
 }
 
 function refreshFundamentalEditor(selectedYear = "") {
+  fundamentalDirty = false;
   elements.editFundamentalSelect.replaceChildren(option("", "Neues Geschäftsjahr"));
   [...editingSecurity.fundamentals].reverse().forEach((report) => {
     elements.editFundamentalSelect.append(option(String(report.year), String(report.year)));
@@ -449,6 +456,7 @@ function refreshFundamentalEditor(selectedYear = "") {
     ? normalizedYear
     : "";
   fillFundamentalEditor(editingSecurity.fundamentals.find((report) => String(report.year) === elements.editFundamentalSelect.value));
+  editingYearSelection = elements.editFundamentalSelect.value;
 }
 
 function openEditDialog(security) {
@@ -651,18 +659,19 @@ async function submitRefreshSelection(event) {
 
 function upsertEditedPrice() {
   showEditError();
-  const selectedDate = elements.editPriceSelect.value;
+  const selectedDate = editingPriceSelection;
   const date = elements.editPriceDate.value;
   const close = Number(elements.editPriceClose.value);
   if (!date || !Number.isFinite(close) || close <= 0) {
     showEditError("Bitte für den Kurswert ein gültiges Datum und einen positiven Schlusskurs angeben.");
-    return;
+    return false;
   }
   if (selectedDate && selectedDate !== date) {
     editingSecurity = removeAnalysisPrice(editingSecurity, selectedDate);
   }
   editingSecurity = upsertAnalysisPrice(editingSecurity, { date, close });
   refreshPriceEditor(date);
+  return true;
 }
 
 function removeEditedPrice() {
@@ -684,7 +693,7 @@ function readFundamentalValue(input) {
 
 function upsertEditedFundamental() {
   showEditError();
-  const selectedYear = Number(elements.editFundamentalSelect.value);
+  const selectedYear = Number(editingYearSelection);
   const year = Number(elements.editFundamentalYear.value);
   const values = Object.fromEntries(elements.editFundamentalInputs.map((input) => [
     input.dataset.fundamentalKey,
@@ -692,17 +701,14 @@ function upsertEditedFundamental() {
   ]));
   if (!Number.isInteger(year) || year < 1900 || year > 2200) {
     showEditError("Bitte ein gültiges Geschäftsjahr angeben.");
-    return;
-  }
-  if (!Object.values(values).some(Number.isFinite)) {
-    showEditError("Bitte mindestens eine Kennzahl für dieses Geschäftsjahr angeben.");
-    return;
+    return false;
   }
   if (selectedYear && selectedYear !== year) {
     editingSecurity = removeAnalysisFundamental(editingSecurity, selectedYear);
   }
   editingSecurity = upsertAnalysisFundamental(editingSecurity, { year, ...values });
   refreshFundamentalEditor(year);
+  return true;
 }
 
 function removeEditedFundamental() {
@@ -731,6 +737,8 @@ function saveEditedSecurity(event) {
     showEditError("Bitte Kaufdatum, einen positiven Kaufpreis und eine positive Stückzahl angeben.");
     return;
   }
+  if (priceDirty && !upsertEditedPrice()) return;
+  if (fundamentalDirty && !upsertEditedFundamental()) return;
 
   const updated = createAnalysisSecurity({
     ...editingSecurity,
@@ -807,10 +815,27 @@ elements.refreshSections.forEach((input) => input.addEventListener("change", upd
 elements.editClose.addEventListener("click", () => closeDialog(elements.editDialog));
 elements.editCancel.addEventListener("click", () => closeDialog(elements.editDialog));
 elements.editForm.addEventListener("submit", saveEditedSecurity);
-elements.editPriceSelect.addEventListener("change", () => refreshPriceEditor(elements.editPriceSelect.value));
+elements.editPriceSelect.addEventListener("change", () => {
+  const selectedDate = elements.editPriceSelect.value;
+  if (priceDirty && !upsertEditedPrice()) {
+    elements.editPriceSelect.value = editingPriceSelection;
+    return;
+  }
+  refreshPriceEditor(selectedDate);
+});
+[elements.editPriceDate, elements.editPriceClose].forEach(input => input.addEventListener("input", () => { priceDirty = true; }));
 elements.editPriceUpsert.addEventListener("click", upsertEditedPrice);
 elements.editPriceRemove.addEventListener("click", removeEditedPrice);
-elements.editFundamentalSelect.addEventListener("change", () => refreshFundamentalEditor(elements.editFundamentalSelect.value));
+elements.editFundamentalSelect.addEventListener("change", () => {
+  const selectedYear = elements.editFundamentalSelect.value;
+  if (fundamentalDirty && !upsertEditedFundamental()) {
+    elements.editFundamentalSelect.value = editingYearSelection;
+    return;
+  }
+  refreshFundamentalEditor(selectedYear);
+});
+[elements.editFundamentalYear, ...elements.editFundamentalInputs].forEach(input =>
+  input.addEventListener("input", () => { fundamentalDirty = true; }));
 elements.editFundamentalUpsert.addEventListener("click", upsertEditedFundamental);
 elements.editFundamentalRemove.addEventListener("click", removeEditedFundamental);
 

@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import vm from "node:vm";
+import * as model from "../js/analysis-model.js";
+
+async function editor() {
+  class Element {
+    constructor() { this.value = ""; this.dataset = {}; this.children = []; this.listeners = {}; }
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+    emit(name) { this.listeners[name]?.({ target: this, preventDefault() {} }); }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) { this.children = children; }
+    setAttribute() {}
+    removeAttribute() {}
+    focus() {}
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+  }
+  const fields = new Map();
+  const field = id => {
+    if (!fields.has(id)) fields.set(id, new Element());
+    return fields.get(id);
+  };
+  const metrics = ["revenue", "operatingIncome", "freeCashFlow", "ebitdaMargin", "totalAssets", "priceToSales", "cash", "debt"]
+    .map(key => { const input = new Element(); input.dataset.fundamentalKey = key; return input; });
+  let saved;
+  const context = vm.createContext({ ...model, console, URL, Intl, Date,
+    localStorage: { getItem: () => null, setItem: (_, value) => { saved = JSON.parse(value); } },
+    document: { querySelector: field, querySelectorAll: selector => selector === "[data-fundamental-key]" ? metrics : [],
+      createElement: () => new Element() },
+    window: { addEventListener() {} },
+    fetch: () => { throw new Error("Manuelle Änderungen dürfen keinen Online-Abruf auslösen"); },
+  });
+  const source = await readFile(new URL("../js/analysis.js", import.meta.url), "utf8");
+  vm.runInContext(source.replace(/^import[\s\S]*?from "[^"]+";\n/gm, ""), context);
+  vm.runInContext(`render = () => {}; state.securities = [createAnalysisSecurity({
+    id: 'test', wkn: 'A2QA4J', purchaseDate: '2025-03-14', purchasePrice: 75.26, quantity: 30,
+    prices: [{date:'2025-03-14', close:75.5}], fundamentals:[{year:2025, revenue:100, debt:20}]
+  })]; openEditDialog(state.securities[0]);`, context);
+  return { field, metrics, run: source => vm.runInContext(source, context), saved: () => saved };
+}
+
+test("speichert geänderte Kurse und alle Kennzahlen ohne zusätzliches Übernehmen", async () => {
+  const ui = await editor();
+  ui.run("refreshPriceEditor('2025-03-14'); refreshFundamentalEditor(2025)");
+  ui.field("#analysis-edit-price-close").value = "82.1234567";
+  ui.field("#analysis-edit-price-close").emit("input");
+  ui.metrics.forEach((input, index) => { input.value = String(index - 3); input.emit("input"); });
+  ui.field("#analysis-edit-quantity").value = "4.5";
+  ui.field("#analysis-edit-purchase-price").value = "70.12345";
+  ui.run("saveEditedSecurity({preventDefault(){}})");
+  const saved = ui.saved().securities[0];
+  assert.equal(saved.prices[0].close, 82.1234567);
+  assert.equal(saved.purchasePrice, 70.12345);
+  assert.equal(saved.quantity, 4.5);
+  ui.metrics.forEach((input, index) => assert.equal(saved.fundamentals[0][input.dataset.fundamentalKey], index - 3));
+});
+
+test("kann auch die letzte vorhandene Kennzahl leeren", async () => {
+  const ui = await editor();
+  ui.run("refreshFundamentalEditor(2025)");
+  ui.metrics.forEach(input => { input.value = ""; input.emit("input"); });
+  ui.run("saveEditedSecurity({preventDefault(){}})");
+  assert.ok(Object.entries(ui.saved().securities[0].fundamentals[0]).every(([key, value]) => key === "year" || value === null));
+});
+
+test("verliert Eingaben beim Wechsel zu einem anderen Geschäftsjahr nicht", async () => {
+  const ui = await editor();
+  ui.run("refreshFundamentalEditor(2025)");
+  ui.metrics[0].value = "999";
+  ui.metrics[0].emit("input");
+  ui.field("#analysis-edit-fundamental-select").value = "";
+  ui.field("#analysis-edit-fundamental-select").emit("change");
+  ui.run("saveEditedSecurity({preventDefault(){}})");
+  assert.equal(ui.saved().securities[0].fundamentals[0].revenue, 999);
+});
