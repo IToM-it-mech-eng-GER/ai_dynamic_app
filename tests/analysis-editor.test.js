@@ -117,3 +117,37 @@ test("verwirft eine abgebrochene Bearbeitung ohne gespeicherte Werte zu verände
   ui.run("openEditDialog(state.securities[0])");
   assert.equal(ui.metrics[0].value, "100");
 });
+
+test("zeigt die einzelnen Kurswerte mit Datum in einer Liste", async () => {
+  const ui = await editor();
+  ui.run("editingSecurity = upsertAnalysisPrice(editingSecurity, {date:'2025-06-30', close:90}); refreshPriceEditor()");
+  const rows = ui.field("#analysis-edit-price-list").children;
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].children[0].textContent, /30\.6\.2025/);
+  assert.match(rows[1].children[0].textContent, /14\.3\.2025/);
+  assert.equal(rows[0].children[2].children.length, 2);
+});
+
+test("löscht nur den angeklickten Kurswert und speichert einen neu hinzugefügten Punkt", async () => {
+  const ui = await editor();
+  ui.run("refreshPriceEditor()");
+  ui.field("#analysis-edit-price-date").value = "2025-06-30";
+  ui.field("#analysis-edit-price-close").value = "90";
+  ui.field("#analysis-edit-price-close").emit("input");
+  ui.field("#analysis-edit-price-upsert").emit("click");
+  const rows = ui.field("#analysis-edit-price-list").children;
+  rows[1].children[2].children[1].emit("click");
+  ui.run("saveEditedSecurity({preventDefault(){}})");
+  assert.deepEqual(ui.saved().securities[0].prices, [{date:'2025-06-30', close:90}]);
+});
+
+test("lässt auch den letzten Kurs löschen und stellt ihn nach Abbrechen wieder her", async () => {
+  const ui = await editor();
+  ui.field("#analysis-edit-price-list").children[0].children[2].children[1].emit("click");
+  assert.equal(ui.field("#analysis-edit-price-list").children.length, 0);
+  assert.equal(ui.field("#analysis-edit-price-empty").hidden, false);
+  assert.equal(ui.saved(), undefined);
+  ui.field("#analysis-edit-cancel").emit("click");
+  ui.run("openEditDialog(state.securities[0])");
+  assert.equal(ui.field("#analysis-edit-price-list").children.length, 1);
+});

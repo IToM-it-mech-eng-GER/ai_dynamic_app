@@ -100,6 +100,9 @@ const elements = {
   editPriceUpsert: document.querySelector("#analysis-edit-price-upsert"),
   editPriceRemove: document.querySelector("#analysis-edit-price-remove"),
   editPriceCount: document.querySelector("#analysis-edit-price-count"),
+  editPriceList: document.querySelector("#analysis-edit-price-list"),
+  editPriceEmpty: document.querySelector("#analysis-edit-price-empty"),
+  editPriceNew: document.querySelector("#analysis-edit-price-new"),
   editFundamentalSelect: document.querySelector("#analysis-edit-fundamental-select"),
   editFundamentalYear: document.querySelector("#analysis-edit-fundamental-year"),
   editFundamentalInputs: [...document.querySelectorAll("[data-fundamental-key]")],
@@ -307,6 +310,7 @@ function renderProducts() {
     actions.className = "analysis-product-actions";
     actions.append(
       createButton("Bearbeiten", "analysis-card-button", "edit", security.id),
+      createButton("Kursdaten", "analysis-card-button", "prices", security.id),
       createButton("Aktualisieren", "analysis-card-button", "refresh", security.id),
       createButton("Entfernen", "analysis-card-button danger", "remove", security.id),
     );
@@ -447,6 +451,38 @@ function refreshPriceEditor(selectedDate = "") {
   elements.editPriceDate.value = selected?.date || "";
   elements.editPriceClose.value = Number.isFinite(selected?.close) ? String(selected.close) : "";
   editingPriceSelection = elements.editPriceSelect.value;
+  renderPriceList();
+}
+
+function renderPriceList() {
+  elements.editPriceList.replaceChildren();
+  elements.editPriceEmpty.hidden = editingSecurity.prices.length > 0;
+  [...editingSecurity.prices].reverse().forEach(price => {
+    const row = document.createElement("tr");
+    const date = document.createElement("td");
+    date.textContent = formatDate(price.date);
+    const value = document.createElement("td");
+    value.textContent = `${new Intl.NumberFormat("de-DE", { maximumFractionDigits: 10 }).format(price.close)} ${editingSecurity.instrument.currency || "EUR"}`;
+    const actions = document.createElement("td");
+    const edit = createButton("Bearbeiten", "analysis-card-button", "price-edit", "");
+    edit.setAttribute("aria-label", `Kurs vom ${formatDate(price.date)} bearbeiten`);
+    edit.addEventListener("click", () => selectEditedPrice(price.date));
+    const remove = createButton("Löschen", "analysis-card-button danger", "price-remove", "");
+    remove.setAttribute("aria-label", `Kurs vom ${formatDate(price.date)} löschen`);
+    remove.addEventListener("click", () => removeEditedPrice(price.date));
+    actions.append(edit, remove);
+    row.append(date, value, actions);
+    elements.editPriceList.append(row);
+  });
+}
+
+function selectEditedPrice(date = "") {
+  if (priceDirty && !upsertEditedPrice()) {
+    elements.editPriceSelect.value = editingPriceSelection;
+    return;
+  }
+  refreshPriceEditor(date);
+  elements.editPriceDate.focus();
 }
 
 function fillFundamentalEditor(report) {
@@ -693,15 +729,17 @@ function upsertEditedPrice() {
   return true;
 }
 
-function removeEditedPrice() {
+function removeEditedPrice(selectedDate = "") {
   showEditError();
-  const date = elements.editPriceSelect.value || elements.editPriceDate.value;
+  const date = selectedDate || elements.editPriceSelect.value || elements.editPriceDate.value;
   if (!editingSecurity.prices.some((price) => price.date === date)) {
     showEditError("Bitte zuerst einen vorhandenen Kurswert auswählen.");
     return;
   }
+  if (priceDirty && date !== editingPriceSelection && !upsertEditedPrice()) return;
+  const keepSelection = date !== editingPriceSelection ? editingPriceSelection : "";
   editingSecurity = removeAnalysisPrice(editingSecurity, date);
-  refreshPriceEditor();
+  refreshPriceEditor(keepSelection);
 }
 
 function readFundamentalValue(input) {
@@ -834,17 +872,11 @@ elements.refreshSections.forEach((input) => input.addEventListener("change", upd
 elements.editClose.addEventListener("click", () => closeDialog(elements.editDialog));
 elements.editCancel.addEventListener("click", () => closeDialog(elements.editDialog));
 elements.editForm.addEventListener("submit", saveEditedSecurity);
-elements.editPriceSelect.addEventListener("change", () => {
-  const selectedDate = elements.editPriceSelect.value;
-  if (priceDirty && !upsertEditedPrice()) {
-    elements.editPriceSelect.value = editingPriceSelection;
-    return;
-  }
-  refreshPriceEditor(selectedDate);
-});
+elements.editPriceSelect.addEventListener("change", () => selectEditedPrice(elements.editPriceSelect.value));
+elements.editPriceNew.addEventListener("click", () => selectEditedPrice());
 [elements.editPriceDate, elements.editPriceClose].forEach(input => input.addEventListener("input", () => { priceDirty = true; }));
 elements.editPriceUpsert.addEventListener("click", upsertEditedPrice);
-elements.editPriceRemove.addEventListener("click", removeEditedPrice);
+elements.editPriceRemove.addEventListener("click", () => removeEditedPrice());
 elements.editFundamentalSelect.addEventListener("change", () => {
   const selectedYear = elements.editFundamentalSelect.value;
   if (fundamentalDirty && !upsertEditedFundamental()) {
@@ -872,6 +904,10 @@ elements.products.addEventListener("click", (event) => {
   const security = state.securities.find((entry) => entry.id === button.dataset.id);
   if (!security) return;
   if (button.dataset.action === "edit") openEditDialog(security, button.dataset);
+  if (button.dataset.action === "prices") {
+    openEditDialog(security);
+    elements.editPriceNew.focus();
+  }
   if (button.dataset.action === "refresh") openRefreshDialog(security);
   if (button.dataset.action === "remove" && window.confirm("Dieses Wertpapier und seine gespeicherten Daten entfernen?")) {
     state.securities = state.securities.filter((entry) => entry.id !== security.id);

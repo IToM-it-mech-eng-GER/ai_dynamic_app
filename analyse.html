@@ -15,7 +15,7 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070f20'/%3E%3Cpath d='M15 43 27 31l8 7 14-17' fill='none' stroke='%23ff6b16' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="./styles.css?v=fund-switch-graph1" />
-    <link rel="stylesheet" href="./analysis.css?v=manual-values1" />
+    <link rel="stylesheet" href="./analysis.css?v=price-list1" />
   </head>
   <body class="analysis-body">
     <a class="skip-link" href="#analysis-main">Direkt zum Inhalt</a>
@@ -226,6 +226,17 @@
             <h3 id="analysis-edit-prices-title">Kursdaten</h3>
             <span id="analysis-edit-price-count">0 Werte</span>
           </div>
+          <div class="analysis-inline-actions">
+            <button class="analysis-secondary-button" id="analysis-edit-price-new" type="button">+ Kursdatenpunkt hinzufügen</button>
+          </div>
+          <p class="dialog-help" id="analysis-edit-price-empty">Noch keine Kursdaten vorhanden. Füge einen Punkt mit Datum und Schlusskurs hinzu.</p>
+          <div class="analysis-price-list-wrap">
+            <table class="analysis-price-list" aria-label="Gespeicherte Kursdaten, neueste zuerst">
+              <thead><tr><th scope="col">Datum</th><th scope="col">Schlusskurs</th><th scope="col">Aktionen</th></tr></thead>
+              <tbody id="analysis-edit-price-list"></tbody>
+            </table>
+          </div>
+          <p class="dialog-help">Ein Kurswert pro Datum. Hinzufügen, Bearbeiten und Löschen werden erst mit „Änderungen speichern“ dauerhaft übernommen. „Abbrechen“ verwirft die Änderungen.</p>
           <label for="analysis-edit-price-select">Vorhandenen Kurs auswählen</label>
           <select id="analysis-edit-price-select"><option value="">Neuer Kurswert</option></select>
           <div class="analysis-form-grid analysis-form-grid-compact">
@@ -271,6 +282,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="./js/analysis.js?v=manual-values1"></script>
+    <script type="module" src="./js/analysis.js?v=price-list1"></script>
   </body>
 </html>
