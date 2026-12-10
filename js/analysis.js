@@ -1,5 +1,5 @@
 import { ANALYSIS_API_BASE_URL } from "./analysis-config.js?v=api1";
-import { renderAnalysisChart } from "./analysis-chart.js?v=data-transfer1";
+import { renderAnalysisChart } from "./analysis-chart.js?v=all-points1";
 import { downloadAnalysisSections, ANALYSIS_SECTION_LABELS } from "./analysis-download.js?v=sequential1";
 import {
   ANALYSIS_STORAGE_KEY,
@@ -19,7 +19,7 @@ import {
   setSecurityActive,
   upsertAnalysisFundamental,
   upsertAnalysisPrice,
-} from "./analysis-model.js?v=service-check1";
+} from "./analysis-model.js?v=all-points1";
 
 const PASSWORD_HASH = "d82494f05d6917ba02f7aaa29689ccb444bb73f20380876cb05d1f37537b7892";
 const CACHE_AGE_MS = 24 * 60 * 60 * 1000;
@@ -725,7 +725,7 @@ function upsertEditedPrice() {
     editingSecurity = removeAnalysisPrice(editingSecurity, selectedDate);
   }
   editingSecurity = upsertAnalysisPrice(editingSecurity, { date, close });
-  refreshPriceEditor(date);
+  refreshPriceEditor(selectedDate ? date : "");
   return true;
 }
 

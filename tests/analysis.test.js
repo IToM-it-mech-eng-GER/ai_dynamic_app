@@ -271,7 +271,7 @@ test("multipliziert den Kursverlauf mit der gekauften Stückzahl", () => {
   assert.equal(result.layers[0].points.at(-1).value, 300);
 });
 
-test("zeigt höchstens zehn Jahre und nur den letzten Kurswert je Quartal", () => {
+test("zeigt höchstens zehn Jahre und jeden gespeicherten Kurswert auch im selben Quartal", () => {
   const security = createAnalysisSecurity({
     id: "one",
     wkn: "865985",
@@ -294,13 +294,32 @@ test("zeigt höchstens zehn Jahre und nur den letzten Kurswert je Quartal", () =
   const result = buildStackedSeries([security]);
 
   assert.deepEqual(result.dates, [
+    "2016-10-21",
     "2016-12-30",
+    "2017-01-06",
     "2017-03-31",
     "2017-04-07",
+    "2026-07-03",
     "2026-09-25",
     "2026-10-02",
   ]);
-  assert.deepEqual(result.layers[0].points.map((point) => point.value), [112, 114, 115, 210, 220]);
+  assert.deepEqual(result.layers[0].points.map((point) => point.value), [110, 112, 113, 114, 115, 200, 210, 220]);
+});
+
+test("zeigt den Kaufpreis ohne zusätzliche Kurse als Startpunkt", () => {
+  const security = createAnalysisSecurity({id:'start', wkn:'A2QA4J', purchaseDate:'2025-03-14', purchasePrice:75, quantity:3});
+  const result = buildStackedSeries([security]);
+  assert.deepEqual(result.dates, ['2025-03-14']);
+  assert.equal(result.layers[0].points[0].value, 225);
+});
+
+test("ergänzt den Kaufpunkt ohne spätere manuelle Kurse auf den Kaufpreis zurückzuskalieren", () => {
+  const security = createAnalysisSecurity({id:'start', wkn:'A2QA4J', purchaseDate:'2025-03-14', purchasePrice:75, quantity:3,
+    prices:[{date:'2025-03-17',close:80},{date:'2025-03-18',close:85},{date:'2025-03-19',close:90}]});
+  const result = buildStackedSeries([security]);
+  assert.deepEqual(result.dates, ['2025-03-14','2025-03-17','2025-03-18','2025-03-19']);
+  assert.deepEqual(result.layers[0].points.map(point => point.value), [225,240,255,270]);
+  assert.equal(readAnalysisState(serializeAnalysisState({securities:[security]})).securities[0].prices.length,3);
 });
 
 test("behandelt ältere gespeicherte Produkte wie einen Anteil", () => {

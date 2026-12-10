@@ -1,4 +1,4 @@
-import { buildStackedSeries, getAnalysisColorIndex } from "./analysis-model.js?v=data-transfer1";
+import { buildStackedSeries, getAnalysisColorIndex } from "./analysis-model.js?v=all-points1";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const WIDTH = 1040;
@@ -20,7 +20,7 @@ function formatMoney(value) {
 }
 
 function formatDate(date) {
-  return new Intl.DateTimeFormat("de-DE", { month: "short", year: "numeric" }).format(
+  return new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", year: "numeric" }).format(
     new Date(`${date}T00:00:00Z`),
   );
 }

@@ -270,41 +270,22 @@ export function getMissingAnalysisSections(security) {
   return sections;
 }
 
-function nearestReferencePrice(prices, purchaseDate) {
-  return prices.reduce((nearest, entry) => {
-    if (!nearest) return entry;
-    const currentDistance = Math.abs(Date.parse(entry.date) - Date.parse(purchaseDate));
-    const nearestDistance = Math.abs(Date.parse(nearest.date) - Date.parse(purchaseDate));
-    return currentDistance < nearestDistance ? entry : nearest;
-  }, null);
-}
-
 function tenYearsBefore(date) {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCFullYear(value.getUTCFullYear() - 10);
   return value.toISOString().slice(0, 10);
 }
 
-function lastPricePerQuarter(prices, startDate) {
-  const byQuarter = new Map();
-  prices.forEach((price) => {
-    if (price.date <= startDate) return;
-    const month = Number(price.date.slice(5, 7));
-    const quarter = Math.ceil(month / 3);
-    byQuarter.set(`${price.date.slice(0, 4)}-${quarter}`, price);
-  });
-  return [...byQuarter.values()];
-}
-
 function buildAdjustedSeries(security) {
   const prices = normalizePrices(security.prices);
-  const reference = nearestReferencePrice(prices, security.purchaseDate);
-  if (!reference || security.purchasePrice <= 0 || !security.purchaseDate) return [];
+  if (security.purchasePrice <= 0 || !security.purchaseDate) return [];
 
-  const factor = security.purchasePrice / reference.close * security.quantity;
-  const windowStart = tenYearsBefore(prices.at(-1).date);
+  const reference = prices.find(price => price.date === security.purchaseDate);
+  const factor = (reference ? security.purchasePrice / reference.close : 1) * security.quantity;
+  const lastDate = prices.at(-1)?.date > security.purchaseDate ? prices.at(-1).date : security.purchaseDate;
+  const windowStart = tenYearsBefore(lastDate);
   const startDate = security.purchaseDate > windowStart ? security.purchaseDate : windowStart;
-  const laterPrices = lastPricePerQuarter(prices, startDate)
+  const laterPrices = prices.filter(entry => entry.date >= startDate && entry.date > security.purchaseDate)
     .map((entry) => ({ date: entry.date, value: entry.close * factor }));
 
   const purchasePoint = security.purchaseDate >= windowStart
